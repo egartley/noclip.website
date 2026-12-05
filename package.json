@@ -32,6 +32,7 @@
   },
   "scripts": {
     "start": "wireit",
+    "start:release": "wireit",
     "build": "wireit",
     "build:wasm-debug": "wireit",
     "build:wasm-release": "wireit",
@@ -62,6 +63,15 @@
       "command": "rsbuild dev",
       "dependencies": [
         "build:wasm-debug"
+      ],
+      "service": true,
+      "cascade": false,
+      "files": []
+    },
+    "start:release": {
+      "command": "rsbuild dev",
+      "dependencies": [
+        "build:wasm-release"
       ],
       "service": true,
       "cascade": false,
@@ -128,12 +138,6 @@
         "build:rust-wasm-opt"
       ]
     }
-  },
-  "bin": {
-    "nc-bcsvtool": "./src/tools/bcsvtool.ts",
-    "nc-rarctool": "./src/tools/rarctool.ts",
-    "nc-crg1tool": "./src/tools/crg1tool.ts",
-    "nc-bnd3tool": "./src/DarkSouls/tools/bnd3tool.ts"
   },
   "browserslist": [
     "last 2 Chrome versions"

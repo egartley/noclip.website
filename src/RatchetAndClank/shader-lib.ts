@@ -9,7 +9,7 @@ export const RatchetShaderLib = {
         4, // background color
         12, // fog params
         16 * 16, // directional lights
-        4 * 256 * 3, // texture remaps (3 arrays of 256 vec4s)
+        4 * 32 * 4, // texture remaps (3 arrays of 64 vec4s)
     ].reduce((a, b) => a + b, 0),
     SceneParams: `
 
@@ -35,14 +35,6 @@ struct DirectionLight {
     vec4 colorB;
 };
 
-// size 4*256*3
-struct TextureRemaps {
-    // x = size bucket, y = index within bucket, z/w unused padding
-    vec4 tfrags[256];
-    vec4 ties[256];
-    vec4 shrubs[256];
-};
-
 layout(std140) uniform ub_SceneParams {
     Mat4x4 u_ClipFromWorld;
     CameraData u_CameraData;
@@ -51,11 +43,23 @@ layout(std140) uniform ub_SceneParams {
     vec4 u_BackgroundColor;
     FogParams u_FogParams;
     DirectionLight u_DirectionLights[16];
-    TextureRemaps u_TextureRemaps;
 };
 
     `,
     LightingFunctions: `
+
+vec3 normalFromAzumithElevation(float azimuth, float elevation) {
+    float cosAzimuth = cos(azimuth);
+    float sinAzimuth = sin(azimuth);
+    float cosElevation = cos(elevation);
+    float sinElevation = sin(elevation);
+
+    return vec3(
+        sinAzimuth * cosElevation,
+        cosAzimuth * cosElevation,
+        sinElevation
+    );
+}
 
 bool isNullLight(int position, int dirLightIndex) {
     if (dirLightIndex == 15) return true;
@@ -110,7 +114,7 @@ ${GfxShaderLibrary.MonochromeNTSCLinear}
 
 const float SATURATION_ADJUST = 1.15;
 
-vec4 commonFragmentShader(vec4 rgba, vec4 textureSample, float fogFactor) {
+vec4 commonFragmentShader(vec4 rgba, vec4 textureSample, float fogFactor, float alphaTest) {
     // texture color is multiplied with vertex color immediately
     rgba *= textureSample;
 
@@ -123,8 +127,7 @@ vec4 commonFragmentShader(vec4 rgba, vec4 textureSample, float fogFactor) {
     rgba = vec4(rgb, rgba.a);
 
     // alpha test
-    // this should be configured per object but I can't find the data
-    if (rgba.a < 0.01) discard;
+    if (rgba.a < alphaTest) discard;
 
     // with saturation filter (not authentic but looks washed out without it)
     rgba.rgb = mix(vec3(MonochromeNTSCLinear(rgba.rgb)), rgba.rgb, SATURATION_ADJUST);
@@ -134,6 +137,10 @@ vec4 commonFragmentShader(vec4 rgba, vec4 textureSample, float fogFactor) {
 
     `,
     Sampler: `
+ivec2 getTexRemap(in int index) {
+    return ivec2(uint(index) & 0x7u, uint(index) >> 0x3u);
+}
+
 /*
 Custom texture sampling function that can dynamically select textures and sampling parameters.
 - bucket: the atlas to read from
@@ -141,23 +148,26 @@ Custom texture sampling function that can dynamically select textures and sampli
 - clampRegister: bit 1 = S clamp, bit 3 = T clamp (other bits are used for region clamp, not supported)
 - st: the texture coordinates
 */
-vec4 ratchetSampler(float bucket, float slice, int clampRegister, vec2 st) {
+vec4 ratchetSampler(ivec2 remap, int clampRegister, vec2 st) {
     int lod = 0;
+    int bucket = remap.x + 4;
+    int bucketSize = 1 << bucket;
+    int slice = remap.y;
 
     if (u_CameraData.extras.z == 0.0) { // skip mip selection for ortho
         // GS manual page 62
         // ps2 selects mips based on depth not texcoords
         // L and K are guesses
         // the mesh classes have mip biases that aren't implemented yet
-        float K = log2(bucket) - 10.0 - (u_LodSettings.y / 40.0);
+        float K = float(bucket) - 10.0 - (u_LodSettings.y / 40.0);
         float L = 0.0;
         float LOD = (log2(1.0 / gl_FragCoord.w) * pow(2.0, L)) + K;
 
-        float maxLod = log2(bucket) - 2.0;
+        float maxLod = float(bucket) - 2.0;
         lod = int(clamp(LOD, 0.0, maxLod));
     }
 
-    vec2 texSize = vec2(bucket) / pow(2.0, float(lod));
+    vec2 texSize = vec2(bucketSize) / pow(2.0, float(lod));
     vec2 texelCoord = st * texSize - 0.5;
     
     vec2 texelFloor = floor(texelCoord);
@@ -197,27 +207,27 @@ vec4 ratchetSampler(float bucket, float slice, int clampRegister, vec2 st) {
     }
     
     vec4 s00, s10, s01, s11;
-    if (bucket == 16.0) {
+    if (bucket == 4) {
         s00 = texelFetch(TEXTURE(u_Texture_16), ivec3(tc00, slice), lod);
         s10 = texelFetch(TEXTURE(u_Texture_16), ivec3(tc10, slice), lod);
         s01 = texelFetch(TEXTURE(u_Texture_16), ivec3(tc01, slice), lod);
         s11 = texelFetch(TEXTURE(u_Texture_16), ivec3(tc11, slice), lod);
-    } else if (bucket == 32.0) {
+    } else if (bucket == 5) {
         s00 = texelFetch(TEXTURE(u_Texture_32), ivec3(tc00, slice), lod);
         s10 = texelFetch(TEXTURE(u_Texture_32), ivec3(tc10, slice), lod);
         s01 = texelFetch(TEXTURE(u_Texture_32), ivec3(tc01, slice), lod);
         s11 = texelFetch(TEXTURE(u_Texture_32), ivec3(tc11, slice), lod);
-    } else if (bucket == 64.0) {
+    } else if (bucket == 6) {
         s00 = texelFetch(TEXTURE(u_Texture_64), ivec3(tc00, slice), lod);
         s10 = texelFetch(TEXTURE(u_Texture_64), ivec3(tc10, slice), lod);
         s01 = texelFetch(TEXTURE(u_Texture_64), ivec3(tc01, slice), lod);
         s11 = texelFetch(TEXTURE(u_Texture_64), ivec3(tc11, slice), lod);
-    } else if (bucket == 128.0) {
+    } else if (bucket == 7) {
         s00 = texelFetch(TEXTURE(u_Texture_128), ivec3(tc00, slice), lod);
         s10 = texelFetch(TEXTURE(u_Texture_128), ivec3(tc10, slice), lod);
         s01 = texelFetch(TEXTURE(u_Texture_128), ivec3(tc01, slice), lod);
         s11 = texelFetch(TEXTURE(u_Texture_128), ivec3(tc11, slice), lod);
-    } else if (bucket == 256.0) {
+    } else if (bucket == 8) {
         s00 = texelFetch(TEXTURE(u_Texture_256), ivec3(tc00, slice), lod);
         s10 = texelFetch(TEXTURE(u_Texture_256), ivec3(tc10, slice), lod);
         s01 = texelFetch(TEXTURE(u_Texture_256), ivec3(tc01, slice), lod);
