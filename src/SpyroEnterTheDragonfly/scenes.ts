@@ -6,27 +6,16 @@ import { LevelRenderer } from "./render.js"
 import { GfxrAttachmentSlot } from "../gfx/render/GfxRenderGraph.js";
 import { GfxRenderInstList } from "../gfx/render/GfxRenderInstManager.js";
 import { makeBackbufferDescSimple, opaqueBlackFullClearRenderPassDescriptor } from "../gfx/helpers/RenderGraphHelpers.js";
-import { Texture as ViewerTexture } from "../viewer.js";
-import { FakeTextureHolder, TextureHolder } from "../TextureHolder.js";
-import { GeometryChunk, GeomFile } from "./bin_geom.js";
-import { buildTextures, PXTFile, Texture } from "./bin_pxt.js";
-import { MRBBundle } from "./bin_mrb.js";
+import { SETDRootMRB } from "./bin_c6.js";
 
 class Renderer implements SceneGfx {
-    public textureHolder: TextureHolder;
     private renderHelper: GfxRenderHelper;
     private renderInstListMain = new GfxRenderInstList();
     private levelRenderer: LevelRenderer;
 
-    constructor(device: GfxDevice, chunks: GeometryChunk[], textures: Texture[]) {
-        const viewerTextures: ViewerTexture[] = [];
-        for (let i = 0; i < textures.length; i++) {
-            device.setResourceName(textures[i].gfxTexture, `texture_${i}`);
-            viewerTextures.push(convertToViewerTexture(textures[i]));
-        }
-        this.textureHolder = new FakeTextureHolder(viewerTextures);
+    constructor(device: GfxDevice) {
         this.renderHelper = new GfxRenderHelper(device);
-        this.levelRenderer = new LevelRenderer(this.renderHelper.renderCache, chunks, textures);
+        this.levelRenderer = new LevelRenderer(this.renderHelper.renderCache);
     }
 
     protected prepareToRender(device: GfxDevice, viewerInput: ViewerRenderInput): void {
@@ -64,36 +53,37 @@ class Renderer implements SceneGfx {
 
 const pathBase = "SpyroETD";
 class Scene implements SceneDesc {
-    constructor(public id: string, public name: string) { }
+    constructor(public id: string, private rootMRB: string, public name: string) {
+
+    }
 
     public async createScene(device: GfxDevice, context: SceneContext): Promise<SceneGfx> {
-        const mapping = MRB_GEOM_MAP.get(this.id)!;
-        const mrbFile = await context.dataFetcher.fetchData(`${pathBase}/${this.id}/${mapping[0]}`);
-        const mrb = new MRBBundle(mrbFile.createDataView());
-        const geomFile = await context.dataFetcher.fetchData(`${pathBase}/${this.id}/${mapping[1]}`);
-        const geom = new GeomFile(geomFile.createDataView());
-        const pxtFile = await context.dataFetcher.fetchData(`${pathBase}/${this.id}/bundle.pxt`);
-        const pxt = new PXTFile(pxtFile.createDataView());
-        const textures = buildTextures(device, pxt);
-
-        return new Renderer(device, [...geom.chunks], textures);
+        const mrbFile = await context.dataFetcher.fetchData(`${pathBase}/${this.id}/${this.rootMRB}.mrb`);
+        const mrb = new SETDRootMRB(mrbFile).graph;
+        // console.log(mrb);
+        return new Renderer(device);
     }
 }
 
-function convertToViewerTexture(texture: Texture): ViewerTexture {
-    const extraInfo = new Map<string, string>();
-    extraInfo.set("Bit Depth", texture.bitDepth.toString());
-    return { gfxTexture: texture.gfxTexture, extraInfo };
-}
-
-const MRB_GEOM_MAP: Map<string, string[]> = new Map<string, string[]>([[
-    "T_1_DD", ["267DFF0F.mrb", "51C32784.geom"]
-]]);
-
-const id = "SpyroETD";
-const name = "Spyro: Enter the Dragonfly";
 const sceneDescs = [
-    new Scene("T_1_DD", "Transition (Dragonfly Dojo)")
+    "The Hub",
+    new Scene("THE_HUB", "the_hub", "The Hub"),
+    "Dragonfly Dojo",
+    new Scene("L_1_DD", "ddojo", "Dragonfly Dojo"),
+    "Crop Circle Country",
+    new Scene("L_2_CC", "ccc2", "Crop Circle Country"),
+    "Transition Areas",
+    new Scene("T_0_ATLS", "st_transition", "ATLS (Transition)"),
+    new Scene("T_1_DD", "dd_transition", "Dragonfly Dojo (Transition)"),
+    new Scene("T_2_CCC", "ccc_transition", "Crop Circle Country (Transition)"),
+    new Scene("T_3_LI", "li_transition", "Luau Island (Transition)"),
+    new Scene("T_4_C9", "c9_transition", "Cloud 9 (Transition)"),
+    new Scene("T_5_MM", "mm_transition", "Monkey Monastary (Transition)"),
+    new Scene("T_6_HM", "hm_transition", "Honey Marsh (Transition)"),
+    new Scene("T_7_TD", "td_transition", "Thieves Den (Transition)"),
+    new Scene("T_8_JJ", "jj_transition", "Jurassic Jungle (Transition)"),
+    new Scene("T_B_BOSS", "boss_transition", "Boss (Transition)"),
+    new Scene("T_M_MG", "mg_transition", "Minigame (Transition)"),
 ];
 
-export const sceneGroup: SceneGroup = { id, name, sceneDescs };
+export const sceneGroup: SceneGroup = { id: pathBase, name: "Spyro: Enter the Dragonfly", sceneDescs };

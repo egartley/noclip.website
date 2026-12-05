@@ -1,48 +1,80 @@
-export class BinaryReader {
-    private offset: number = 0;
+import { mat4, vec2, vec3, vec4 } from "gl-matrix";
+
+export class SETDParser {
+    public offset: number = 0;
     private decoder = new TextDecoder();
 
-    constructor(private data: DataView) { }
+    constructor(private data: DataView) {
 
-    getOffset() { return this.offset; }
-    skip(n: number) { this.offset += n; }
+    }
 
-    u8() { return this.data.getUint8(this.offset++); }
-    u16() { const v = this.data.getUint16(this.offset, true); this.offset += 2; return v; }
-    u32() { const v = this.data.getUint32(this.offset, true); this.offset += 4; return v; }
-    peekU32() { return this.data.getUint32(this.offset, true); }
-    f32() { const v = this.data.getFloat32(this.offset, true); this.offset += 4; return v; }
+    public getU16() {
+        const v = this.data.getUint16(this.offset, true);
+        this.offset += 2;
+        return v;
+    }
 
-    bytes(n: number) {
+    public getS16() {
+        const v = this.data.getInt16(this.offset, true);
+        this.offset += 2;
+        return v;
+    }
+
+    public getU32() {
+        const v = this.data.getUint32(this.offset, true);
+        this.offset += 4;
+        return v;
+    }
+
+    public getS32() {
+        const v = this.data.getInt32(this.offset, true);
+        this.offset += 4;
+        return v;
+    }
+
+    public getFloat() {
+        const v = this.data.getFloat32(this.offset, true);
+        this.offset += 4;
+        return v;
+    }
+
+    public getBoolean() {
+        return this.getByte() === 1;
+    }
+
+    public getByte() {
+        return this.data.getUint8(this.offset++);
+    }
+
+    public getBytes(n: number): Uint8Array {
         const data = new Uint8Array(this.data.buffer, this.offset, n);
         this.offset += n;
         return data;
     }
 
-    peek(n: number) : number[] {
-        const nums = [];
-        for (let i = 0; i < n; i++) {
-            nums.push(this.data.getUint8(this.offset + 1 + i));
-        }
-        return nums;
+    public getAlignedString() {
+        const len = this.getU32();
+        return this.decoder.decode(this.getBytes(len));
     }
 
-    slice(start: number, end: number) {
-        return new Uint8Array(this.data.buffer.slice(start, end));
+    public getVec2(): vec2 {
+        return vec2.fromValues(this.getFloat(), this.getFloat());
     }
 
-    alignedString() {
-        const len = this.u32();
-        return this.decoder.decode(this.bytes(len));
+    public getVec3(): vec3 {
+        return vec3.fromValues(this.getFloat(), this.getFloat(), this.getFloat());
     }
 
-    isPropEnd(): boolean {
-        const o = this.offset;
-        if (o + 9 > this.data.byteLength) return true;
-        const a = this.data.getUint8(o);
-        const e = this.data.getUint8(o + 4);
-        const i = this.data.getUint8(o + 8);
-        const zeroes = [1, 2, 3, 5, 6, 7].every(idx => this.data.getUint8(o + idx) === 0);
-        return (a === 2 || a === 0) && zeroes && e === 2 && i === 1;
+    public getVec4(): vec4 {
+        return vec4.fromValues(this.getFloat(), this.getFloat(), this.getFloat(), this.getFloat());
+    }
+
+    public getMat4(): mat4 {
+        return mat4.fromValues(
+            this.getFloat(), this.getFloat(), this.getFloat(), this.getFloat(),
+            this.getFloat(), this.getFloat(), this.getFloat(), this.getFloat(),
+            this.getFloat(), this.getFloat(), this.getFloat(), this.getFloat(),
+            this.getFloat(), this.getFloat(), this.getFloat(), this.getFloat()
+        );
     }
 }
