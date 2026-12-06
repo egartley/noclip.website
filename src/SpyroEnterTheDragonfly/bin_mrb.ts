@@ -2,7 +2,7 @@ import { mat4, vec2, vec3, vec4 } from "gl-matrix";
 import { SETDParser } from "./bin";
 import ArrayBufferSlice from "../ArrayBufferSlice";
 
-const enum NodeType {
+export enum SETDNodeType {
     ANIMATION_CURVE = 0x2D5E8C2F,
     TEXTURE = 0xDAD78930,
     PS2_MESH = 0xA26399BF,
@@ -56,7 +56,7 @@ const enum NodeCollisionBSPNodeType {
 interface Graph {
     activeCamera: string;
     nodeCount: number;
-    nodes: Node[];
+    nodes: SETDNode[];
     linkCount: number;
     links: HierarchyLink[];
     connectionCount: number;
@@ -93,8 +93,8 @@ interface CrossConnection {
     conversionFactor: number;
 }
 
-interface Node {
-    type: NodeType;
+export interface SETDNode {
+    type: SETDNodeType;
     data: any;
 }
 
@@ -275,7 +275,7 @@ interface NodeTexturePixelMap {
     vram: boolean;
 }
 
-interface NodePS2Mesh extends NodeShape {
+export interface SETDNodePS2Mesh extends NodeShape {
     primType: number;
     vertexCount: number;
     uvCount: number;
@@ -285,7 +285,7 @@ interface NodePS2Mesh extends NodeShape {
     shaderNodes: number[];
 }
 
-interface NodePS2BlendMesh extends NodeShape {
+export interface SETDNodePS2BlendMesh extends NodeShape {
     primType: number;
     shapeAmount: number;
     vertexCount: number;
@@ -468,7 +468,7 @@ interface NodeSpecularEnv extends NodeTransform {
     isDefault: boolean;
 }
 
-interface NodeGraphLoader extends NodeBase {
+export interface SETDNodeGraphLoader extends NodeBase {
     filename: string;
 }
 
@@ -757,7 +757,7 @@ class NodeParser {
         };
     }
 
-    static getPS2Mesh(p: SETDParser): NodePS2Mesh {
+    static getPS2Mesh(p: SETDParser): SETDNodePS2Mesh {
         const shape = this.getShape(p);
         const primType = p.getS32();
         const vertexCount = p.getS32();
@@ -1003,7 +1003,7 @@ class NodeParser {
         };
     }
 
-    static getPS2BlendMesh(p: SETDParser): NodePS2BlendMesh {
+    static getPS2BlendMesh(p: SETDParser): SETDNodePS2BlendMesh {
         const shape = this.getShape(p);
         const primType = p.getS32();
         const shapeAmount = p.getU32();
@@ -1207,7 +1207,7 @@ class NodeParser {
         };
     }
 
-    static getGraphLoader(p: SETDParser): NodeGraphLoader {
+    static getGraphLoader(p: SETDParser): SETDNodeGraphLoader {
         const base = this.getBase(p);
         const filename = p.getAlignedString();
         return { ...base, filename };
@@ -1521,16 +1521,16 @@ class NodeParser {
     }
 }
 
-export class SETDRootMRB {
+export class SETDMRB {
     public graph: Graph;
     private parser: SETDParser;
 
     constructor(data: ArrayBufferSlice) {
         this.parser = new SETDParser(data.createDataView());
-        // can be multiple graphs back to back, assuming only one since this should be the root mrb
+        // can be multiple graphs back to back, but assuming only one
         this.graph = this.getGraph();
         if (this.parser.offset + 1 < data.byteLength) {
-            console.warn("Did not reach end of file!");
+            console.warn("Did not reach end of file! There are likely multiple graphs");
         }
     }
 
@@ -1539,7 +1539,7 @@ export class SETDRootMRB {
 
         // entire file needs to read (ugh) and this is nearly all of it
         const nodeCount = this.parser.getS32();
-        const nodes: Node[] = Array(nodeCount);
+        const nodes: SETDNode[] = Array(nodeCount);
         for (let i = 0; i < nodeCount; i++) {
             nodes[i] = this.getNode();
         }
@@ -1587,112 +1587,112 @@ export class SETDRootMRB {
         return { activeCamera, nodeCount, nodes, linkCount, links, connectionCount, connections, crossConnectionCount, crossConnections };
     }
 
-    private getNode(): Node {
+    private getNode(): SETDNode {
         const type = this.parser.getU32();
         let data;
-        switch (type as NodeType) {
-            case NodeType.ANIMATION_CURVE:
+        switch (type as SETDNodeType) {
+            case SETDNodeType.ANIMATION_CURVE:
                 data = NodeParser.getAnimationCurve(this.parser);
                 break;
-            case NodeType.TEXTURE:
+            case SETDNodeType.TEXTURE:
                 data = NodeParser.getTexture(this.parser);
                 break;
-            case NodeType.PS2_MESH:
-            case NodeType.PS2_DEFORMED_MESH:
+            case SETDNodeType.PS2_MESH:
+            case SETDNodeType.PS2_DEFORMED_MESH:
                 data = NodeParser.getPS2Mesh(this.parser);
                 break;
-            case NodeType.TRANSFORM:
+            case SETDNodeType.TRANSFORM:
                 data = NodeParser.getTransform(this.parser);
                 break;
-            case NodeType.FULL_TRANSFORM:
+            case SETDNodeType.FULL_TRANSFORM:
                 data = NodeParser.getFullTransform(this.parser);
                 break;
-            case NodeType.STATIC_TRANSFORM:
+            case SETDNodeType.STATIC_TRANSFORM:
                 data = NodeParser.getStaticTransform(this.parser);
                 break;
-            case NodeType.SHADER:
-            case NodeType.PS2_SHADER:
+            case SETDNodeType.SHADER:
+            case SETDNodeType.PS2_SHADER:
                 data = NodeParser.getShader(this.parser);
                 break;
-            case NodeType.JOINT:
+            case SETDNodeType.JOINT:
                 data = NodeParser.getJoint(this.parser);
                 break;
-            case NodeType.RAMP:
+            case SETDNodeType.RAMP:
                 data = NodeParser.getRamp(this.parser, false) as NodeRamp;
                 break;
-            case NodeType.COLOR_RAMP:
+            case SETDNodeType.COLOR_RAMP:
                 data = NodeParser.getRamp(this.parser, true) as NodeColorRamp;
                 break;
-            case NodeType.CUSTOM:
+            case SETDNodeType.CUSTOM:
                 data = NodeParser.getCustom(this.parser);
                 break;
-            case NodeType.GENERAL_ATTRIBUTES:
+            case SETDNodeType.GENERAL_ATTRIBUTES:
                 data = NodeParser.getGeneralAttributes(this.parser);
                 break;
-            case NodeType.CLIP:
+            case SETDNodeType.CLIP:
                 data = NodeParser.getClip(this.parser);
                 break;
-            case NodeType.PARTICLE_SHAPE:
+            case SETDNodeType.PARTICLE_SHAPE:
                 data = NodeParser.getParticleShape(this.parser);
                 break;
-            case NodeType.EMITTER:
+            case SETDNodeType.EMITTER:
                 data = NodeParser.getEmitter(this.parser);
                 break;
-            case NodeType.GRAPH_LOADER:
+            case SETDNodeType.GRAPH_LOADER:
                 data = NodeParser.getGraphLoader(this.parser);
                 break;
-            case NodeType.ANIMATION_MANAGER:
+            case SETDNodeType.ANIMATION_MANAGER:
                 data = NodeParser.getAnimationManager(this.parser);
                 break;
-            case NodeType.LIGHT:
+            case SETDNodeType.LIGHT:
                 data = NodeParser.getLight(this.parser);
                 break;
-            case NodeType.PS2_CLUSTER_MESH:
+            case SETDNodeType.PS2_CLUSTER_MESH:
                 data = NodeParser.getPS2ClusterMesh(this.parser);
                 break;
-            case NodeType.CAMERA:
+            case SETDNodeType.CAMERA:
                 data = NodeParser.getCamera(this.parser);
                 break;
-            case NodeType.FIELD:
+            case SETDNodeType.FIELD:
                 data = NodeParser.getField(this.parser);
                 break;
-            case NodeType.SPECULAR_ENV:
+            case SETDNodeType.SPECULAR_ENV:
                 data = NodeParser.getSpecularEnv(this.parser);
                 break;
-            case NodeType.PS2_BLEND_MESH:
+            case SETDNodeType.PS2_BLEND_MESH:
                 data = NodeParser.getPS2BlendMesh(this.parser);
                 break;
-            case NodeType.PS2_BLEND_SHAPE:
+            case SETDNodeType.PS2_BLEND_SHAPE:
                 data = NodeParser.getPS2BlendShape(this.parser);
                 break;
-            case NodeType.COLLISION_MESH:
+            case SETDNodeType.COLLISION_MESH:
                 data = NodeParser.getCollisionMesh(this.parser);
                 break;
-            case NodeType.NURBS_CURVE:
+            case SETDNodeType.NURBS_CURVE:
                 data = NodeParser.getNurbsCurve(this.parser);
                 break;
-            case NodeType.ENVIRONMENT_FOG:
+            case SETDNodeType.ENVIRONMENT_FOG:
                 data = NodeParser.getEnvironmentFog(this.parser);
                 break;
-            case NodeType.COLLISION_BSP:
+            case SETDNodeType.COLLISION_BSP:
                 data = NodeParser.getCollisionBSP(this.parser);
                 break;
-            case NodeType.PS2_WATER:
+            case SETDNodeType.PS2_WATER:
                 data = NodeParser.getPS2Water(this.parser);
                 break;
-            case NodeType.CONSTRAINT:
+            case SETDNodeType.CONSTRAINT:
                 data = NodeParser.getConstraint(this.parser);
                 break;
-            case NodeType.TRIGGER:
+            case SETDNodeType.TRIGGER:
                 data = NodeParser.getTrigger(this.parser);
                 break;
-            case NodeType.PORTAL_CELL:
+            case SETDNodeType.PORTAL_CELL:
                 data = NodeParser.getPortalCell(this.parser);
                 break;
-            case NodeType.PORTAL:
+            case SETDNodeType.PORTAL:
                 data = NodeParser.getPortal(this.parser);
                 break;
-            case NodeType.LIGHT_GROUP:
+            case SETDNodeType.LIGHT_GROUP:
                 data = NodeParser.getLightGroup(this.parser);
                 break;
             default:
@@ -1700,4 +1700,57 @@ export class SETDRootMRB {
         }
         return { type, data };
     }
+}
+
+function md4Words(msg: Uint8Array): Uint32Array {
+    // padding 0x80, zeros to 56 mod 64, then 64-bit little-endian bit length
+    const padLen = ((msg.length + 8) >>> 6) + 1 << 6;
+    const buf = new Uint8Array(padLen);
+    buf.set(msg);
+    buf[msg.length] = 0x80;
+    const view = new DataView(buf.buffer);
+    const bits = msg.length * 8;
+    view.setUint32(padLen - 8, bits >>> 0, true);
+    view.setUint32(padLen - 4, Math.floor(bits / 0x100000000), true);
+
+    const rotl = (v: number, s: number) => (v << s) | (v >>> (32 - s));
+    const F = (x: number, y: number, z: number) => (x & y) | (~x & z);
+    const G = (x: number, y: number, z: number) => (x & y) | (x & z) | (y & z);
+    const H = (x: number, y: number, z: number) => x ^ y ^ z;
+
+    const R1 = [3, 7, 11, 19], R2 = [3, 5, 9, 13], R3 = [3, 9, 11, 15];
+    const ORDER3 = [0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15];
+
+    let a = 0x67452301, b = 0xefcdab89, c = 0x98badcfe, d = 0x10325476;
+    const X = new Uint32Array(16);
+    for (let off = 0; off < padLen; off += 64) {
+        for (let i = 0; i < 16; i++) X[i] = view.getUint32(off + i * 4, true);
+        let A = a, B = b, C = c, D = d, t: number;
+        for (let k = 0; k < 16; k++) {
+            t = rotl((A + F(B, C, D) + X[k]) | 0, R1[k & 3]);
+            A = D; D = C; C = B; B = t;
+        }
+        for (let k = 0; k < 16; k++) {
+            t = rotl((A + G(B, C, D) + X[(k & 3) * 4 + (k >>> 2)] + 0x5a827999) | 0, R2[k & 3]);
+            A = D; D = C; C = B; B = t;
+        }
+        for (let k = 0; k < 16; k++) {
+            t = rotl((A + H(B, C, D) + X[ORDER3[k]] + 0x6ed9eba1) | 0, R3[k & 3]);
+            A = D; D = C; C = B; B = t;
+        }
+        a = (a + A) | 0; b = (b + B) | 0; c = (c + C) | 0; d = (d + D) | 0;
+    }
+
+    return new Uint32Array([a, b, c, d]);
+}
+
+// XOR of the four little-endian u32 words of MD4(bytes of s)
+export function c6hash(name: string): number {
+    const w = md4Words(new TextEncoder().encode(name));
+    return (w[0] ^ w[1] ^ w[2] ^ w[3]) >>> 0;
+}
+
+// ensure any filenames are always lowercase, otherwise same thing
+export function c6hashFilename(filename: string): number {
+    return c6hash(filename.toLowerCase());
 }
