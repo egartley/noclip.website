@@ -6,9 +6,14 @@ import { LevelRenderer } from "./render.js"
 import { GfxrAttachmentSlot } from "../gfx/render/GfxRenderGraph.js";
 import { GfxRenderInstList } from "../gfx/render/GfxRenderInstManager.js";
 import { makeBackbufferDescSimple, opaqueBlackFullClearRenderPassDescriptor } from "../gfx/helpers/RenderGraphHelpers.js";
-import { c6hashFilename, SETDNodeType, SETDMRB, SETDNodeGraphLoader } from "./bin_mrb.js";
+import { SETDNodeType, SETDMRB, SETDNodeGraphLoader } from "./bin_mrb.js";
 import { SETDMSH } from "./bin_msh.js";
 import { DataFetcher } from "../DataFetcher.js";
+import { c6hashFilename } from "./util.js";
+import { SETDPXTBundle, SETDTexture } from "./bin_pxt.js";
+import { Texture as ViewerTexture } from "../viewer.js";
+import { FakeTextureHolder, TextureHolder } from "../TextureHolder.js";
+import { GSPixelStorageFormat } from "../Common/PS2/GS.js";
 
 /*
 TODO
@@ -54,13 +59,24 @@ async function getMRBTree(dataFetcher: DataFetcher, dataPath: string, name: stri
 }
 
 class Renderer implements SceneGfx {
+    public textureHolder: TextureHolder;
     private renderHelper: GfxRenderHelper;
     private renderInstListMain = new GfxRenderInstList();
     private levelRenderer: LevelRenderer;
 
-    constructor(device: GfxDevice, tree: SETDMRBTree) {
+    constructor(device: GfxDevice, tree: SETDMRBTree, pxtBundle: SETDPXTBundle) {
+        const viewerTextures: ViewerTexture[] = [];
+        const textures: SETDTexture[] = [];
+        for (const [id, texture] of pxtBundle.textures.entries()) {
+            const extraInfo = new Map<string, string>();
+            extraInfo.set("Format", GSPixelStorageFormat[texture.format]);
+            const t = new SETDTexture(device, id, texture.width, texture.height, texture.format, texture.mips.map((m) => m.pixels));
+            textures.push(t);
+            viewerTextures.push({ gfxTexture: t.gfxTexture, extraInfo });
+        }
+        this.textureHolder = new FakeTextureHolder(viewerTextures);
         this.renderHelper = new GfxRenderHelper(device);
-        this.levelRenderer = new LevelRenderer(this.renderHelper.renderCache, tree);
+        this.levelRenderer = new LevelRenderer(this.renderHelper.renderCache, tree, textures);
     }
 
     protected prepareToRender(device: GfxDevice, viewerInput: ViewerRenderInput): void {
@@ -107,7 +123,10 @@ class Scene implements SceneDesc {
         const rootMRBFile = await context.dataFetcher.fetchData(`${pathBase}/${this.id}/${this.rootMRBName}.mrb`);
         const rootMRB = new SETDMRB(rootMRBFile);
         const tree = await getMRBTree(context.dataFetcher, `${pathBase}/${this.id}`, this.rootMRBName, rootMRB);
-        return new Renderer(device, tree);
+        const listFile = await context.dataFetcher.fetchData(`${pathBase}/${this.id}/pxttoccoag.zzz`);
+        const bundleFile = await context.dataFetcher.fetchData(`${pathBase}/${this.id}/pxtcoag.zzz`);
+        const pxtBundle = new SETDPXTBundle(listFile, bundleFile);
+        return new Renderer(device, tree, pxtBundle);
     }
 }
 

@@ -1,4 +1,4 @@
-import { GfxDevice, GfxBindingLayoutDescriptor, GfxBufferFrequencyHint, GfxBufferUsage, GfxFormat, GfxVertexBufferFrequency, GfxCullMode, GfxIndexBufferDescriptor, GfxInputLayout, GfxMegaStateDescriptor, GfxProgram, GfxVertexBufferDescriptor } from "../gfx/platform/GfxPlatform";
+import { GfxDevice, GfxBindingLayoutDescriptor, GfxBufferFrequencyHint, GfxBufferUsage, GfxFormat, GfxVertexBufferFrequency, GfxIndexBufferDescriptor, GfxInputLayout, GfxProgram, GfxVertexBufferDescriptor } from "../gfx/platform/GfxPlatform";
 import { GfxRenderHelper } from "../gfx/render/GfxRenderHelper";
 import { ViewerRenderInput } from "../viewer";
 import { GfxRenderCache } from "../gfx/render/GfxRenderCache";
@@ -6,11 +6,11 @@ import { Destroyable } from "../SceneBase";
 import { DeviceProgram } from "../Program";
 import { GfxShaderLibrary } from "../gfx/helpers/GfxShaderLibrary";
 import { createBufferFromData } from "../gfx/helpers/BufferHelpers";
-import { SETDMeshGeometry, SETDMeshGroup, SETDMSH } from "./bin_msh";
+import { SETDMeshGeometry, SETDMeshGroup } from "./bin_msh";
 import { fillMatrix4x4 } from "../gfx/helpers/UniformBufferHelpers";
-import { Layer } from "../ui";
-import { c6hashFilename, SETDMRB, SETDNodeType } from "./bin_mrb";
+import { SETDNodeType } from "./bin_mrb";
 import { SETDMRBTree } from "./scenes";
+import { SETDTexture } from "./bin_pxt";
 
 class Shader extends DeviceProgram {
     public static a_Position = 0;
@@ -61,7 +61,7 @@ export class LevelRenderer implements Destroyable {
     private mrb: MRBRenderer;
     private gfxProgram: GfxProgram;
 
-    constructor(cache: GfxRenderCache, tree: SETDMRBTree) {
+    constructor(cache: GfxRenderCache, tree: SETDMRBTree, private textures: SETDTexture[]) {
         this.mrb = new MRBRenderer(cache, tree);
         this.gfxProgram = cache.createProgram(new Shader());
     }
@@ -84,6 +84,9 @@ export class LevelRenderer implements Destroyable {
 
     public destroy(device: GfxDevice) {
         this.mrb.destroy(device);
+        for (const t of this.textures) {
+            device.destroyTexture(t.gfxTexture);
+        }
     }
 }
 
