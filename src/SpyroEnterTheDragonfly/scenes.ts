@@ -19,43 +19,54 @@ import { GSPixelStorageFormat } from "../Common/PS2/GS.js";
 TODO
 
 Blacklist of mrbs that don't have direct msh files to avoid 404s (or find a way to detect this before fetching)
-Figure out some remaining scene names (confirm minigames and "still" loading screens)
-Parent-child MRB transforms
-Textures
-Frustum culling
 
 ...and all else, etc etc
 */
+
+export interface SETDMRBInclude {
+    loaderNode: number;
+    tree: SETDMRBTree;
+}
 
 export interface SETDMRBTree {
     name: string;
     mrb: SETDMRB;
     msh: SETDMSH | null;
-    children: SETDMRBTree[];
-} 
+    includes: SETDMRBInclude[];
+}
 
-async function getMRBTree(dataFetcher: DataFetcher, dataPath: string, name: string, mrb: SETDMRB): Promise<SETDMRBTree> {
+async function getMRBTree(dataFetcher: DataFetcher, dataPath: string, name: string, mrb: SETDMRB, cache: Map<string, SETDMRBTree>, stack: string[] = []): Promise<SETDMRBTree> {
     const mshFilename = c6hashFilename(`${name}.mrb`).toString(16).padStart(8, "0").toLowerCase();
     const mshFile = await dataFetcher.fetchData(`${dataPath}/${mshFilename}.msh`, { allow404: true });
     let msh: SETDMSH | null = null;
     if (mshFile.byteLength > 0) {
         msh = new SETDMSH(mshFile);
     }
-    const children: SETDMRBTree[] = [];
-    for (const node of mrb.graph.nodes) {
-        if (node.type === SETDNodeType.GRAPH_LOADER) {
-            const subMRBFilename = (node.data as SETDNodeGraphLoader).filename;
-            const subMRBFile = await dataFetcher.fetchData(`${dataPath}/${subMRBFilename}`, { allow404: true });
-            if (subMRBFile.byteLength > 0) {
-                const n = subMRBFilename.split(".")[0];
-                const child = await getMRBTree(dataFetcher, dataPath, n, new SETDMRB(subMRBFile));
-                if (child !== null) {
-                    children.push(child);
-                }
-            }
+    const tree: SETDMRBTree = { name, mrb, msh, includes: [] };
+    cache.set(name, tree);
+    stack = [...stack, name];
+    for (const [id, n] of mrb.graph.nodes.entries()) {
+        const node = n.find((x) => x.type === SETDNodeType.GRAPH_LOADER);
+        if (node === undefined) {
+            continue;
         }
+        const subMRBFilename = (node.data as SETDNodeGraphLoader).filename.toLowerCase();
+        const subName = subMRBFilename.split(".")[0];
+        if (stack.includes(subName)) {
+            console.warn(`MRB include cycle: ${stack.join(" > ")} > ${subName}`);
+            continue;
+        }
+        let child = cache.get(subName);
+        if (child === undefined) {
+            const subMRBFile = await dataFetcher.fetchData(`${dataPath}/${subMRBFilename}`, { allow404: true });
+            if (subMRBFile.byteLength === 0) {
+                continue;
+            }
+            child = await getMRBTree(dataFetcher, dataPath, subName, new SETDMRB(subMRBFile), cache, stack);
+        }
+        tree.includes.push({ loaderNode: id, tree: child });
     }
-    return { name, mrb, msh, children };
+    return tree;
 }
 
 class Renderer implements SceneGfx {
@@ -66,12 +77,12 @@ class Renderer implements SceneGfx {
 
     constructor(device: GfxDevice, tree: SETDMRBTree, pxtBundle: SETDPXTBundle) {
         const viewerTextures: ViewerTexture[] = [];
-        const textures: SETDTexture[] = [];
+        const textures: Map<number, SETDTexture> = new Map();
         for (const [id, texture] of pxtBundle.textures.entries()) {
             const extraInfo = new Map<string, string>();
             extraInfo.set("Format", GSPixelStorageFormat[texture.format]);
             const t = new SETDTexture(device, id, texture.width, texture.height, texture.format, texture.mips.map((m) => m.pixels));
-            textures.push(t);
+            textures.set(id, t);
             viewerTextures.push({ gfxTexture: t.gfxTexture, extraInfo });
         }
         this.textureHolder = new FakeTextureHolder(viewerTextures);
@@ -122,7 +133,7 @@ class Scene implements SceneDesc {
         device.checkForLeaks();
         const rootMRBFile = await context.dataFetcher.fetchData(`${pathBase}/${this.id}/${this.rootMRBName}.mrb`);
         const rootMRB = new SETDMRB(rootMRBFile);
-        const tree = await getMRBTree(context.dataFetcher, `${pathBase}/${this.id}`, this.rootMRBName, rootMRB);
+        const tree = await getMRBTree(context.dataFetcher, `${pathBase}/${this.id}`, this.rootMRBName, rootMRB, new Map());
         const listFile = await context.dataFetcher.fetchData(`${pathBase}/${this.id}/pxttoccoag.zzz`);
         const bundleFile = await context.dataFetcher.fetchData(`${pathBase}/${this.id}/pxtcoag.zzz`);
         const pxtBundle = new SETDPXTBundle(listFile, bundleFile);
@@ -131,14 +142,16 @@ class Scene implements SceneDesc {
 }
 
 const sceneDescs = [
+    "Dragon Realms",
+    new Scene("THE_HUB", "the_hub", "Dragon Realms"),
     "Dragonfly Dojo",
     new Scene("L_1_DD", "ddojo", "Dragonfly Dojo"),
-    new Scene("MG_DD_T", "ddtg", "Minigame T"),
+    new Scene("MG_DD_T", "ddtg", "Tank Minigame"),
     new Scene("MG_DD_W", "dd_speedway", "Speedway"),
     "Crop Circle Country",
     new Scene("L_2_CC", "ccc2", "Crop Circle Country"),
     new Scene("MG_CC_C", "cufo", "UFO Minigame"),
-    new Scene("MG_CC_P", "ccc_platform_main", "Minigame P"),
+    new Scene("MG_CC_P", "ccc_platform_main", "Platforming Minigame"),
     "Luau Island",
     new Scene("L_3_LI", "lisland", "Luau Island"),
     new Scene("MG_LI_D", "drum_mg_main", "Drum Minigame"),
@@ -157,34 +170,32 @@ const sceneDescs = [
     new Scene("MG_HM_T", "hm_tankmg", "Tank Minigame"),
     "Thieves Den",
     new Scene("L_7_TD", "td", "Thieves Den"),
-    new Scene("MG_TD_P", "td_platform2_main", "Minigame P"),
+    new Scene("MG_TD_P", "td_platform2_main", "Platforming Minigame"),
     new Scene("MG_TD_W", "td_speedway", "Speedway"),
     "Jurassic Jungle",
     new Scene("L_8_JJ", "jjungle", "Jurassic Jungle"),
     new Scene("MG_JJ_C", "jj_climbing_mg_main", "Climbing Minigame"),
     new Scene("MG_JJ_L", "jj_slide_main", "Slide Minigame"),
     "Miscellaneous Areas",
-    new Scene("THE_HUB", "the_hub", "The Hub"),
-    new Scene("BOSS", "boss_arena_main", "Boss Arena"),
+    new Scene("BOSS", "boss_arena_main", "Ripto's Arena"),
     new Scene("TITLE", "title", "Title Screen"),
     new Scene("GAMEOVER", "game_over_title", "Game Over"),
     new Scene("CREDITS1", "credits", "Credits 1"),
     new Scene("CREDITS2", "credits", "Credits 2"),
     new Scene("LANG_SEL", "credits", "Language Selection"),
-    new Scene("LOGO", "logos", "Logos"),
     "Cutscenes",
     new Scene("C_1_INT1", "party_scene_one_a", "Party 1A"),
-    new Scene("C_1_INT2", "party_scene_one_b", "Party 1B"),
+    new Scene("C_2_INT2", "party_scene_one_b", "Party 1B"),
     new Scene("C_3_MIDG", "midgame_sequence", "Midgame Sequence"),
     new Scene("C_4_BOS1", "boss_victory", "Boss Victory"),
     new Scene("C_5_BOS2", "party_scene_two", "Party 2"),
-    "Demos",
+    "Demo Areas",
     new Scene("DEMO1", "dd_speedway", "Dragonfly Dojo (Speedway)"),
     new Scene("DEMO2", "cufo", "Crop Circle Country (UFO Minigame)"),
-    new Scene("DEMO3", "ccc_platform_main", "Crop Circle Country (Minigame P)"),
+    new Scene("DEMO3", "ccc_platform_main", "Crop Circle Country (Platforming Minigame)"),
     new Scene("DEMO4", "mmball", "Monkey Monastary (Ball Minigame)"),
     "Loading Screens",
-    new Scene("T_0_ATLS", "st_transition", "ATLS"),
+    new Scene("T_0_ATLS", "st_transition", "Title Screen"),
     new Scene("T_1_DD", "dd_transition", "Dragonfly Dojo"),
     new Scene("T_2_CCC", "ccc_transition", "Crop Circle Country"),
     new Scene("T_3_LI", "li_transition", "Luau Island"),
@@ -195,17 +206,19 @@ const sceneDescs = [
     new Scene("T_8_JJ", "jj_transition", "Jurassic Jungle"),
     new Scene("T_B_BOSS", "boss_transition", "Boss"),
     new Scene("T_M_MG", "mg_transition", "Minigame"),
-    new Scene("T_S_BOS1", "boss_win_still", "BOS1"),
-    new Scene("T_S_BOS2", "party_two_still", "BOS2"),
-    new Scene("T_S_CRED", "credits_still", "CRED"),
-    new Scene("T_S_DEM1", "dem1_still", "DEM1"),
-    new Scene("T_S_DEM2", "dem1_still", "DEM2"),
-    new Scene("T_S_DEM3", "demo_c9", "DEM3"),
-    new Scene("T_S_DEM4", "demo_mm", "DEM4"),
-    new Scene("T_S_INT1", "party_one_still_a", "INT1"),
-    new Scene("T_S_INT2", "demo_th2", "INT2"),
-    new Scene("T_S_MIDG", "midgame_still", "Midgame"),
-    new Scene("T_S_TITL", "demo_dd", "Titlescreen")
+    "Loading Screens (Static)",
+    new Scene("LOGO", "logos", "Boot Screen"),
+    new Scene("T_S_TITL", "demo_dd", "Title Screen"),
+    new Scene("T_S_INT1", "party_one_still_a", "Party 1A"),
+    new Scene("T_S_INT2", "demo_th2", "Party 1B"),
+    new Scene("T_S_BOS2", "party_two_still", "Party 2"),
+    new Scene("T_S_MIDG", "midgame_still", "Midgame Sequence"),
+    new Scene("T_S_BOS1", "boss_win_still", "Boss Victory"),
+    new Scene("T_S_CRED", "credits_still", "Credits"),
+    new Scene("T_S_DEM1", "dem1_still", "Demo - Dragonfly Dojo (Speedway)"),
+    new Scene("T_S_DEM2", "dem1_still", "Demo - Crop Circle Country (UFO Minigame)"),
+    new Scene("T_S_DEM3", "demo_c9", "Demo - Crop Circle Country (Platforming Minigame)"),
+    new Scene("T_S_DEM4", "demo_mm", "Demo - Monkey Monastary (Ball Minigame)"),
 ];
 
 export const sceneGroup: SceneGroup = { id: pathBase, name: "Spyro: Enter the Dragonfly", sceneDescs };

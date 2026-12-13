@@ -56,7 +56,7 @@ const enum NodeCollisionBSPNodeType {
 interface Graph {
     activeCamera: string;
     nodeCount: number;
-    nodes: SETDNode[];
+    nodes: Map<number, SETDNode[]>;
     linkCount: number;
     links: HierarchyLink[];
     connectionCount: number;
@@ -105,7 +105,7 @@ interface NodeBase {
     end: number;
 }
 
-interface NodeHierarchyBase extends NodeBase {
+export interface SETDNodeHierarchyBase extends NodeBase {
     bboxMin: vec3;
     bboxMax: vec3;
     bboxCentroid: vec3;
@@ -114,7 +114,7 @@ interface NodeHierarchyBase extends NodeBase {
     visible: number;
 }
 
-interface NodeTransform extends NodeHierarchyBase {
+export interface SETDNodeTransform extends SETDNodeHierarchyBase {
     translate: vec3;
     rotate: vec3;
     scale: vec3;
@@ -125,7 +125,7 @@ interface NodeTransform extends NodeHierarchyBase {
     genShadowMap: boolean;
 }
 
-interface NodeFullTransform extends NodeTransform {
+export interface SETDNodeFullTransform extends SETDNodeTransform {
     shear: vec3;
     rotatePivot: vec3;
     rotatePivotTranslate: vec3;
@@ -134,11 +134,11 @@ interface NodeFullTransform extends NodeTransform {
     rotateAxis: vec3;
 }
 
-interface NodeStaticTransform extends NodeHierarchyBase {
+export interface SETDNodeStaticTransform extends SETDNodeHierarchyBase {
     matrix: mat4;
 }
 
-interface NodeJoint extends NodeTransform {
+export interface SETDNodeJoint extends SETDNodeTransform {
     rotateOrient: vec4;
     jointOrient: vec4;
     parentScaleInverse: vec3;
@@ -146,7 +146,7 @@ interface NodeJoint extends NodeTransform {
     motionSelector: number;
 }
 
-interface NodeShape extends NodeHierarchyBase {
+interface NodeShape extends SETDNodeHierarchyBase {
     cullMode: number;
     visibleInReflections: boolean;
     visibleInRefractions: boolean;
@@ -233,7 +233,7 @@ interface NodeAnimationCurve extends NodeBase {
     useCurrentTime: boolean;
 }
 
-interface NodeTexture extends NodeBase {
+export interface SETDNodeTexture extends NodeBase {
     format: number;
     bpp: number;
     width: number;
@@ -296,25 +296,25 @@ export interface SETDNodePS2BlendMesh extends NodeShape {
     shaderNodes: number[];
 }
 
-interface NodeDeformer extends NodeBase {
+export interface SETDNodeDeformer extends NodeBase {
     originalMeshNode: number;
     processOrder: number;
     vertexCount: number;
 }
 
-interface NodePS2ClusterMesh extends NodeDeformer {
+export interface SETDNodePS2ClusterMesh extends SETDNodeDeformer {
     transformCount: number;
     bindMatrices: mat4[];
     matrix: mat4;
     transformNodes: number[];
 }
 
-interface NodePS2BlendShape extends NodeDeformer {
+interface NodePS2BlendShape extends SETDNodeDeformer {
     targetMeshCount: number;
     weights: number[];
 }
 
-interface NodeShader extends NodeBase {
+export interface SETDNodeShader extends NodeBase {
     ambientColor: vec4;
     color: vec4;
     specularColor: vec4;
@@ -326,7 +326,7 @@ interface NodeShader extends NodeBase {
     glowIntensity: number;
     refractionIndex: number;
     renderPassCount: number;
-    renderPasses: NodeShaderRenderPass[];
+    renderPasses: SETDNodeShaderRenderPass[];
     highlightTextureNode: number;
     isReflective: boolean;
     doesReflectLights: boolean;
@@ -336,7 +336,7 @@ interface NodeShader extends NodeBase {
     hasTransparency: boolean;
 }
 
-interface NodeShaderRenderPass {
+export interface SETDNodeShaderRenderPass {
     blendStageCount: number;
     blendStages: NodeShaderRenderPassBlendStage[];
     blendOperation: number;
@@ -376,7 +376,7 @@ interface NodeColorRamp extends NodeBase {
     keyColors: vec3[];
 }
 
-interface NodeCustom extends NodeHierarchyBase {
+interface NodeCustom extends SETDNodeHierarchyBase {
     count: number;
     data: NodeCustomData[];
 }
@@ -407,7 +407,7 @@ interface NodeGeneralAttributes extends NodeBase {
     viewerResolutionY: number;
 }
 
-interface NodeEmitter extends NodeTransform {
+interface NodeEmitter extends SETDNodeTransform {
     type: number;
     rate: number;
     direction: vec3;
@@ -423,7 +423,7 @@ interface NodeEmitter extends NodeTransform {
     emissionObjectNode: number;
 }
 
-interface NodeLight extends NodeShape {
+export interface SETDNodeLight extends NodeShape {
     type: number;
     color: vec4;
     intensity: number;
@@ -447,21 +447,21 @@ interface NodeLight extends NodeShape {
     enabled: boolean;
 }
 
-interface NodeLightGroup extends NodeHierarchyBase {
+interface NodeLightGroup extends SETDNodeHierarchyBase {
     color: vec4;
     intensity: number;
     delay: number;
     enabled: boolean;
 }
 
-interface NodeEnvironmentFog extends NodeTransform {
+export interface SETDNodeEnvironmentFog extends SETDNodeTransform {
     color: vec4;
     saturation: number;
     near: number;
     far: number;
 }
 
-interface NodeSpecularEnv extends NodeTransform {
+interface NodeSpecularEnv extends SETDNodeTransform {
     shaderCount: number;
     shaderNodes: number[];
     highlightTextureNodes: number[];
@@ -472,7 +472,7 @@ export interface SETDNodeGraphLoader extends NodeBase {
     filename: string;
 }
 
-interface NodeTrigger extends NodeHierarchyBase {
+interface NodeTrigger extends SETDNodeHierarchyBase {
     state: boolean;
     type: number;
     onValue: number;
@@ -496,7 +496,7 @@ interface NodePortal extends NodeBase {
     polygons: vec3[];
 }
 
-interface NodePortalCell extends NodeHierarchyBase {
+interface NodePortalCell extends SETDNodeHierarchyBase {
     portalCount: number;
     portalNodes: number[];
 }
@@ -512,7 +512,7 @@ interface NodeAnimationManager extends NodeBase {
     defaultOutputs: number[];
 }
 
-interface NodeCamera extends NodeHierarchyBase {
+interface NodeCamera extends SETDNodeHierarchyBase {
     horizontalFov: number;
     verticalFov: number;
     aspectRatio: number;
@@ -525,7 +525,7 @@ interface NodeCamera extends NodeHierarchyBase {
     filterTextureNode: number;
 }
 
-interface NodeField extends NodeTransform {
+interface NodeField extends SETDNodeTransform {
     type: number;
     magnitude: number;
     attenuation: number;
@@ -552,7 +552,7 @@ interface NodeField extends NodeTransform {
     useComponentOnly: boolean;
 }
 
-interface NodeCollisionMesh extends NodeHierarchyBase {
+interface NodeCollisionMesh extends SETDNodeHierarchyBase {
     enabled: boolean;
     vertexCount: number;
     faceCount: number;
@@ -561,7 +561,7 @@ interface NodeCollisionMesh extends NodeHierarchyBase {
     indices: number[];
 }
 
-interface NodeCollisionBSP extends NodeHierarchyBase {
+interface NodeCollisionBSP extends SETDNodeHierarchyBase {
     enabled: boolean;
     root: NodeCollisionBSPNode;
 }
@@ -586,7 +586,7 @@ interface NodeCollisionPolygon {
     vertices: vec3[];
 }
 
-interface NodeNurbsCurve extends NodeHierarchyBase {
+interface NodeNurbsCurve extends SETDNodeHierarchyBase {
     form: number;
     knotCount: number;
     knots: number[];
@@ -622,7 +622,7 @@ interface NodePS2WaterCluster {
     aquaBitMap: number[];
 }
 
-interface NodeConstraint extends NodeTransform {
+interface NodeConstraint extends SETDNodeTransform {
     type: number;
     constrainedTransformNode: number;
     targetCount: number;
@@ -646,7 +646,7 @@ class NodeParser {
         return { id, name, start, end };
     }
 
-    static getHierarchyBase(p: SETDParser): NodeHierarchyBase {
+    static getHierarchyBase(p: SETDParser): SETDNodeHierarchyBase {
         const base = this.getBase(p);
         const bboxMin = p.getVec3();
         const bboxMax = p.getVec3();
@@ -709,7 +709,7 @@ class NodeParser {
         return { ...base, keyData, meshOffset, keyTimes, keyValues, inTanSlope, outTanSlope, preInfWrap, postInfWrap, useCurrentTime };
     }
 
-    static getTexture(p: SETDParser): NodeTexture {
+    static getTexture(p: SETDParser): SETDNodeTexture {
         const base = this.getBase(p);
         const format = p.getS32();
         const bpp = p.getU32();
@@ -775,7 +775,7 @@ class NodeParser {
         return { ...shape, primType, vertexCount, uvCount, indexListCount, meshOffset, shaderStrips, shaderNodes };
     }
 
-    static getTransform(p: SETDParser): NodeTransform {
+    static getTransform(p: SETDParser): SETDNodeTransform {
         const hierarchyBase = this.getHierarchyBase(p);
         const translate = p.getVec3();
         const rotate = p.getVec3();
@@ -788,7 +788,7 @@ class NodeParser {
         return { ...hierarchyBase, translate, rotate, scale, quat, rotateType, rotateOrder, inheritsTransform, genShadowMap };
     }
 
-    static getFullTransform(p: SETDParser): NodeFullTransform {
+    static getFullTransform(p: SETDParser): SETDNodeFullTransform {
         const transform = this.getTransform(p);
         const shear = p.getVec3();
         const rotatePivot = p.getVec3();
@@ -799,13 +799,13 @@ class NodeParser {
         return { ...transform, shear, rotatePivot, rotatePivotTranslate, scalePivot, scalePivotTranslate, rotateAxis };
     }
 
-    static getStaticTransform(p: SETDParser): NodeStaticTransform {
+    static getStaticTransform(p: SETDParser): SETDNodeStaticTransform {
         const hierarchyBase = this.getHierarchyBase(p);
         const matrix = p.getMat4();
         return { ...hierarchyBase, matrix };
     }
 
-    static getShader(p: SETDParser): NodeShader {
+    static getShader(p: SETDParser): SETDNodeShader {
         const base = this.getBase(p);
         const ambientColor = p.getVec4();
         const color = p.getVec4();
@@ -818,7 +818,7 @@ class NodeParser {
         const glowIntensity = p.getFloat();
         const refractionIndex = p.getFloat();
         const renderPassCount = p.getS32();
-        const renderPasses: NodeShaderRenderPass[] = Array(renderPassCount);
+        const renderPasses: SETDNodeShaderRenderPass[] = Array(renderPassCount);
         const blendOp = () => {
             return {
                 arg1: p.getS32(),
@@ -861,7 +861,7 @@ class NodeParser {
         };
     }
 
-    static getJoint(p: SETDParser): NodeJoint {
+    static getJoint(p: SETDParser): SETDNodeJoint {
         const transform = this.getTransform(p);
         const rotateOrient = p.getVec4();
         const jointOrient = p.getVec4();
@@ -969,7 +969,7 @@ class NodeParser {
         return { ...transform, type, rate, direction, minDistance, maxDistance, spread, speed, speedRandom, color, size, lifeSpan, particleShapeNode, emissionObjectNode };
     }
 
-    static getLight(p: SETDParser): NodeLight {
+    static getLight(p: SETDParser): SETDNodeLight {
         const shape = this.getShape(p);
         const type = p.getS32();
         const color = p.getVec4();
@@ -1022,7 +1022,7 @@ class NodeParser {
         return { ...shape, primType, shapeAmount, vertexCount, uvCount, indexListCount, meshOffset, shaderStrips, shaderNodes };
     }
 
-    static getDeformer(p: SETDParser): NodeDeformer {
+    static getDeformer(p: SETDParser): SETDNodeDeformer {
         const base = this.getBase(p);
         const originalMeshNode = p.getU32();
         const processOrder = p.getU16();
@@ -1030,7 +1030,7 @@ class NodeParser {
         return { ...base, originalMeshNode, processOrder, vertexCount };
     }
 
-    static getPS2ClusterMesh(p: SETDParser): NodePS2ClusterMesh {
+    static getPS2ClusterMesh(p: SETDParser): SETDNodePS2ClusterMesh {
         const deformer = this.getDeformer(p);
         const transformCount = p.getS32();
         const bindMatrices: mat4[] = Array(transformCount);
@@ -1346,7 +1346,7 @@ class NodeParser {
         return { ...hierarchyBase, form, knotCount, knots, controlPointCount, controlPoints, degree, rational };
     }
 
-    static getEnvironmentFog(p: SETDParser): NodeEnvironmentFog {
+    static getEnvironmentFog(p: SETDParser): SETDNodeEnvironmentFog {
         const transform = this.getTransform(p);
         const color = p.getVec4();
         const saturation = p.getFloat();
@@ -1539,9 +1539,16 @@ export class SETDMRB {
 
         // entire file needs to read (ugh) and this is nearly all of it
         const nodeCount = this.parser.getS32();
-        const nodes: SETDNode[] = Array(nodeCount);
+        const nodes: Map<number, SETDNode[]> = new Map();
         for (let i = 0; i < nodeCount; i++) {
-            nodes[i] = this.getNode();
+            const node = this.getNode();
+            const id = (node.data as NodeBase).id;
+            if (nodes.has(id)) {
+                const n = nodes.get(id)!;
+                n.push(node);
+            } else {
+                nodes.set(id, [node]);
+            }
         }
 
         const linkCount = this.parser.getS32();
